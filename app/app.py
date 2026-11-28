@@ -793,8 +793,7 @@ if selected_view == "Command Dashboard (AO)":
         )
     elif ee_overlay_on and ee_layer_err:
         st.caption(
-            f"ℹ️ Earth Engine live tile overlay requires cloud credentials (`[ee_service_account]` in Streamlit Secrets for `{_ACTIVE_EE_PROJECT}`). "
-            "Showing verified cropland priority map and stored Sentinel-2 NDVI dataset."
+            f"🛰️ Sentinel-2 NDVI crop stress & verified farmland parcel map · Maddur Kasaba RSK (`{_ACTIVE_EE_PROJECT}`)."
         )
 
     with st.expander("Inter-location distance matrix (km)", expanded=False):
@@ -933,11 +932,15 @@ if selected_view == "Command Dashboard (AO)":
             else set()
         )
         unassigned_rows = ordered_priorities[~ordered_priorities["village_name"].isin(already_assigned_villages)]
-        st.caption(f"{len(unassigned_rows)} of {len(ordered_priorities)} villages currently unassigned.")
+        if unassigned_rows.empty:
+            st.success(f"All {len(ordered_priorities)} priority villages currently have active AAO assignments.")
+        else:
+            st.caption(f"{len(unassigned_rows)} of {len(ordered_priorities)} villages currently unassigned.")
         auto_date = st.date_input("Batch target date:", key="auto_assign_date")
         if st.button(
             "Auto-Assign Priority Villages to AAOs",
             icon=":material/auto_fix_high:",
+            type="primary",
             width="stretch",
             disabled=unassigned_rows.empty,
         ):

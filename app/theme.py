@@ -291,6 +291,18 @@ def inject_rsk_theme(authenticated: bool = False, farmer_mode: bool = False) -> 
             border: 1px solid #d5e3d2;
             padding: 4px;
         }}
+        [data-testid="stMain"] button[kind="secondary"] {{
+            background: rgba(255, 255, 255, 0.96) !important;
+            border: 1px solid #9ab8a3 !important;
+            color: #133827 !important;
+            font-weight: 600 !important;
+        }}
+        [data-testid="stMain"] button:disabled {{
+            background: rgba(241, 245, 249, 0.94) !important;
+            border: 1px solid #cbd5e1 !important;
+            color: #475569 !important;
+            opacity: 0.9 !important;
+        }}
         .rsk-login-header {{
             background: rgba(255, 255, 255, 0.97);
             border: 1px solid #d5e3d2;
