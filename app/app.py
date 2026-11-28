@@ -201,17 +201,99 @@ def _render_google_map(
     villages_json = json.dumps(villages_payload)
     segments_json = json.dumps(segments)
     ee_tile_json = json.dumps(ee_tile_url or "")
+    has_key_js = "true" if api_key else "false"
+    gmaps_script = (
+        f'<script async src="https://maps.googleapis.com/maps/api/js?key={api_key}&callback=initMap"></script>'
+        if api_key
+        else ""
+    )
 
     html = f"""
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <div id="rsk-map" style="height:{height}px;width:100%;border-radius:12px;border:2px solid #2d6a4f;"></div>
     <script>
+      const villages = {villages_json};
+      const segments = {segments_json};
+      const eeTileTemplate = {ee_tile_json};
+      const rskHub = {{lat: {_RSK_HUB_LAT}, lng: {_RSK_HUB_LON}}};
+      let __fallbackRendered = false;
+      let __gmapsLoaded = false;
+
+      function renderLeafletSatellite() {{
+        if (__fallbackRendered) return;
+        __fallbackRendered = true;
+        function mount() {{
+          const el = document.getElementById("rsk-map");
+          el.innerHTML = "";
+          const map = L.map(el).setView([12.585, 77.043], 12);
+          L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{{z}}/{{y}}/{{x}}", {{
+            attribution: "Tiles &copy; Esri"
+          }}).addTo(map);
+          L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{{z}}/{{y}}/{{x}}", {{
+            opacity: 0.9
+          }}).addTo(map);
+          if (eeTileTemplate) {{
+            L.tileLayer(eeTileTemplate, {{opacity: 0.62}}).addTo(map);
+          }}
+
+          const bounds = L.latLngBounds([[rskHub.lat, rskHub.lng]]);
+          L.marker([rskHub.lat, rskHub.lng], {{
+            icon: L.divIcon({{
+              className: "",
+              html: '<div style="background:#d4a738;color:#102e21;border:2px solid #102e21;border-radius:999px;padding:2px 7px;font:700 10px sans-serif;white-space:nowrap;">RSK Hub</div>'
+            }})
+          }}).bindPopup("<strong>Maddur Kasaba RSK Hub</strong>").addTo(map);
+
+          segments.forEach(s => {{
+            L.polyline([[s.lat1, s.lon1], [s.lat2, s.lon2]], {{color: "#ffd166", weight: 3, opacity: 0.9}}).addTo(map);
+            L.marker([s.mid_lat, s.mid_lon], {{
+              interactive: false,
+              icon: L.divIcon({{
+                className: "",
+                html: `<div style="background:rgba(255,255,255,0.92);color:#102e21;border:1px solid #1b4332;border-radius:6px;padding:1px 5px;font:700 10px sans-serif;white-space:nowrap;">${{s.label}}</div>`
+              }})
+            }}).addTo(map);
+          }});
+
+          villages.forEach(v => {{
+            bounds.extend([v.lat, v.lng]);
+            const bg = v.rank <= 2 ? "#c62828" : (v.rank <= 4 ? "#e07a16" : "#2d6a4f");
+            L.marker([v.lat, v.lng], {{
+              icon: L.divIcon({{
+                className: "",
+                html: `<div style="width:26px;height:26px;border-radius:50%;background:${{bg}};color:#fff;border:2px solid #fff;display:flex;align-items:center;justify-content:center;font:700 12px sans-serif;box-shadow:0 2px 6px rgba(0,0,0,0.4);">${{v.rank}}</div>`,
+                iconSize: [26, 26],
+                iconAnchor: [13, 13]
+              }})
+            }}).bindPopup(
+              `<div style="font-family:sans-serif;min-width:185px;">
+                 <strong>#${{v.rank}} ${{v.title}}</strong><br/>
+                 Priority Score: <b>${{v.score}}</b><br/>
+                 From RSK Hub: <b>${{v.rsk_km}} km</b> (Road: ${{v.road_km}} km)<br/>
+                 Farm Coord: ${{v.lat.toFixed(4)}}, ${{v.lng.toFixed(4)}}<br/>
+                 Action: ${{v.action}}
+               </div>`
+            ).addTo(map);
+          }});
+          map.fitBounds(bounds, {{padding: [36, 36]}});
+        }}
+        if (window.L) {{ mount(); }}
+        else {{
+          const s = document.createElement("script");
+          s.src = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
+          s.onload = mount;
+          document.head.appendChild(s);
+        }}
+      }}
+
+      window.gm_authFailure = renderLeafletSatellite;
       function initMap() {{
+        __gmapsLoaded = true;
         const map = new google.maps.Map(document.getElementById("rsk-map"), {{
           zoom: 12,
           center: {{lat: 12.585, lng: 77.043}},
           mapTypeId: "hybrid"
         }});
-        const eeTileTemplate = {ee_tile_json};
         if (eeTileTemplate) {{
           const eeLayer = new google.maps.ImageMapType({{
             getTileUrl: function(coord, zoom) {{
@@ -228,11 +310,9 @@ def _render_google_map(
         }}
         const info = new google.maps.InfoWindow();
         const bounds = new google.maps.LatLngBounds();
-        const villages = {villages_json};
-        const segments = {segments_json};
 
         new google.maps.Marker({{
-          position: {{lat: {_RSK_HUB_LAT}, lng: {_RSK_HUB_LON}}},
+          position: rskHub,
           map: map,
           title: "Maddur Kasaba RSK Hub",
           icon: {{
@@ -249,8 +329,8 @@ def _render_google_map(
           new google.maps.Polyline({{
             path: [{{lat: s.lat1, lng: s.lon1}}, {{lat: s.lat2, lng: s.lon2}}],
             geodesic: true,
-            strokeColor: "#1b4332",
-            strokeOpacity: 0.78,
+            strokeColor: "#ffd166",
+            strokeOpacity: 0.88,
             strokeWeight: 3,
             map: map
           }});
@@ -260,7 +340,7 @@ def _render_google_map(
             icon: {{path: google.maps.SymbolPath.CIRCLE, scale: 0}},
             label: {{
               text: s.label,
-              color: "#102e21",
+              color: "#ffffff",
               fontSize: "11px",
               fontWeight: "700"
             }}
@@ -299,8 +379,10 @@ def _render_google_map(
         }});
         map.fitBounds(bounds, 45);
       }}
+      if (!{has_key_js}) {{ renderLeafletSatellite(); }}
+      else {{ setTimeout(() => {{ if (!__gmapsLoaded) renderLeafletSatellite(); }}, 3500); }}
     </script>
-    <script async src="https://maps.googleapis.com/maps/api/js?key={api_key}&callback=initMap"></script>
+    {gmaps_script}
     """
     st.iframe(html, height=height + 16, alt="Interactive village priority and inter-location distance map")
 
@@ -310,82 +392,11 @@ def render_village_map(
     route_mode: str,
     ee_tile_url: str | None = None,
 ) -> go.Figure | None:
-    """Render Google Maps JS when GOOGLE_MAPS_API_KEY is set, otherwise Plotly OpenStreetMap with distances."""
+    """Render Google Maps JS with automatic Esri/Leaflet Satellite fallback."""
     segments = _build_map_segments(map_df, route_mode)
     maps_key = os.getenv("GOOGLE_MAPS_API_KEY", "").strip()
-    if maps_key:
-        _render_google_map(maps_key, map_df, segments, ee_tile_url=ee_tile_url)
-        return None
-
-    ordered = map_df.sort_values("rank_order").reset_index(drop=True)
-    if hasattr(px, "scatter_map"):
-        fig = px.scatter_map(
-            ordered,
-            lat="latitude",
-            lon="longitude",
-            hover_name="village_name",
-            hover_data={
-                "combined_priority_score": True,
-                "rank_order": True,
-                "road_distance_km": True,
-                "recommendation_action": True,
-                "latitude": False,
-                "longitude": False,
-            },
-            color="combined_priority_score",
-            size="combined_priority_score",
-            color_continuous_scale="Reds",
-            size_max=22,
-            zoom=11.1,
-            center={"lat": 12.585, "lon": 77.043},
-            map_style="open-street-map",
-        )
-        for seg in segments:
-            fig.add_trace(
-                go.Scattermap(
-                    lat=[seg["lat1"], seg["lat2"]],
-                    lon=[seg["lon1"], seg["lon2"]],
-                    mode="lines",
-                    line={"width": 2.5, "color": "#1b4332"},
-                    hoverinfo="text",
-                    text=f"{seg['from']} → {seg['to']}: {seg['label']}",
-                    showlegend=False,
-                )
-            )
-        if segments:
-            fig.add_trace(
-                go.Scattermap(
-                    lat=[s["mid_lat"] for s in segments],
-                    lon=[s["mid_lon"] for s in segments],
-                    mode="text",
-                    text=[s["label"] for s in segments],
-                    textfont={"size": 11, "color": "#102e21"},
-                    hoverinfo="skip",
-                    showlegend=False,
-                )
-            )
-    else:
-        fig = px.scatter(
-            ordered,
-            x="longitude",
-            y="latitude",
-            text="village_name",
-            color="combined_priority_score",
-            size="combined_priority_score",
-            color_continuous_scale="Reds",
-            title="Village Coordinates & Priority Scores",
-        )
-    fig.update_layout(height=470, margin={"r": 0, "t": 12, "l": 0, "b": 0})
-    if hasattr(px, "scatter_map"):
-        map_cfg: dict[str, object] = {
-            "style": "open-street-map",
-            "center": {"lat": 12.585, "lon": 77.043},
-            "zoom": 11.2,
-        }
-        if ee_tile_url:
-            map_cfg["layers"] = [{"sourcetype": "raster", "source": [ee_tile_url], "opacity": 0.62, "below": "traces"}]
-        fig.update_layout(map=map_cfg)
-    return fig
+    _render_google_map(maps_key, map_df, segments, ee_tile_url=ee_tile_url)
+    return None
 
 
 def _google_maps_directions_url(assigned_df: pd.DataFrame) -> str:
@@ -424,171 +435,215 @@ def _render_aao_directions_map(
     ]
 
     maps_key = os.getenv("GOOGLE_MAPS_API_KEY", "").strip()
-    if maps_key:
-        stops_json = json.dumps(stops_payload)
-        ee_tile_json = json.dumps(ee_tile_url or "")
-        html = f"""
-        <div id="aao-route-map" style="height:{height}px;width:100%;border-radius:12px;border:2px solid #1b4332;"></div>
-        <div id="aao-route-status" style="font-family:sans-serif;font-size:12px;color:#365243;margin-top:6px;"></div>
-        <script>
-          function initAaoMap() {{
-            const origin = {{lat: {_RSK_HUB_LAT}, lng: {_RSK_HUB_LON}}};
-            const stops = {stops_json};
-            const map = new google.maps.Map(document.getElementById("aao-route-map"), {{
-              zoom: 13,
-              center: origin,
-              mapTypeId: "hybrid"
-            }});
-            const eeTileTemplate = {ee_tile_json};
-            if (eeTileTemplate) {{
-              const eeLayer = new google.maps.ImageMapType({{
-                getTileUrl: function(coord, zoom) {{
-                  return eeTileTemplate
-                    .replace("{{z}}", zoom)
-                    .replace("{{x}}", coord.x)
-                    .replace("{{y}}", coord.y);
-                }},
-                tileSize: new google.maps.Size(256, 256),
-                opacity: 0.60,
-                name: "Sentinel-2 NDVI"
-              }});
-              map.overlayMapTypes.insertAt(0, eeLayer);
+    stops_json = json.dumps(stops_payload)
+    ee_tile_json = json.dumps(ee_tile_url or "")
+    has_key_js = "true" if maps_key else "false"
+    gmaps_script = (
+        f'<script async src="https://maps.googleapis.com/maps/api/js?key={maps_key}&callback=initAaoMap"></script>'
+        if maps_key
+        else ""
+    )
+    html = f"""
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <div id="aao-route-map" style="height:{height}px;width:100%;border-radius:12px;border:2px solid #1b4332;"></div>
+    <div id="aao-route-status" style="font-family:sans-serif;font-size:12px;color:#365243;margin-top:6px;"></div>
+    <script>
+      const origin = {{lat: {_RSK_HUB_LAT}, lng: {_RSK_HUB_LON}}};
+      const stops = {stops_json};
+      const eeTileTemplate = {ee_tile_json};
+      let __aaoFallback = false;
+      let __aaoGmapsLoaded = false;
+
+      function renderAaoLeafletFallback() {{
+        if (__aaoFallback) return;
+        __aaoFallback = true;
+        function mount() {{
+          const el = document.getElementById("aao-route-map");
+          el.innerHTML = "";
+          const map = L.map(el).setView([origin.lat, origin.lng], 12);
+          L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{{z}}/{{y}}/{{x}}", {{
+            attribution: "Tiles &copy; Esri"
+          }}).addTo(map);
+          L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{{z}}/{{y}}/{{x}}", {{
+            opacity: 0.9
+          }}).addTo(map);
+          if (eeTileTemplate) {{
+            L.tileLayer(eeTileTemplate, {{opacity: 0.60}}).addTo(map);
+          }}
+
+          const bounds = L.latLngBounds([[origin.lat, origin.lng]]);
+          L.marker([origin.lat, origin.lng], {{
+            icon: L.divIcon({{
+              className: "",
+              html: '<div style="background:#d4a738;color:#102e21;border:2px solid #102e21;border-radius:999px;padding:2px 7px;font:700 10px sans-serif;white-space:nowrap;">RSK Start</div>'
+            }})
+          }}).bindPopup("<strong>Maddur Kasaba RSK (Start)</strong>").addTo(map);
+
+          const latlngs = [[origin.lat, origin.lng]];
+          stops.forEach(s => {{
+            latlngs.push([s.lat, s.lng]);
+            bounds.extend([s.lat, s.lng]);
+            const bg = s.status === "Completed" ? "#2d6a4f" : "#c62828";
+            L.marker([s.lat, s.lng], {{
+              icon: L.divIcon({{
+                className: "",
+                html: `<div style="width:26px;height:26px;border-radius:50%;background:${{bg}};color:#fff;border:2px solid #fff;display:flex;align-items:center;justify-content:center;font:700 12px sans-serif;box-shadow:0 2px 6px rgba(0,0,0,0.4);">${{s.order}}</div>`,
+                iconSize: [26, 26],
+                iconAnchor: [13, 13]
+              }})
+            }}).bindPopup(
+              `<div style="font-family:sans-serif;padding:2px;">
+                 <strong>Stop #${{s.order}} (Priority #${{s.rank}}): ${{s.title}}</strong><br/>
+                 Severity: <b>${{s.severity}}</b> | Priority: <b>${{s.priority_score}}</b><br/>
+                 Farm Coord: ${{s.lat.toFixed(4)}}, ${{s.lng.toFixed(4)}}<br/>
+                 Status: ${{s.status}} | Road Dist: ${{s.road_km}} km
+               </div>`
+            ).addTo(map);
+          }});
+          L.polyline(latlngs, {{color: "#ffd166", weight: 4, opacity: 0.92}}).addTo(map);
+          map.fitBounds(bounds, {{padding: [36, 36]}});
+          document.getElementById("aao-route-status").textContent =
+            `Satellite farm route ready: ${{stops.length}} assigned stop(s) in priority order (click 'Open Turn-by-Turn Route in Google Maps' below for live driving navigation).`;
+        }}
+        if (window.L) {{ mount(); }}
+        else {{
+          const s = document.createElement("script");
+          s.src = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
+          s.onload = mount;
+          document.head.appendChild(s);
+        }}
+      }}
+
+      window.gm_authFailure = renderAaoLeafletFallback;
+      function initAaoMap() {{
+        __aaoGmapsLoaded = true;
+        const map = new google.maps.Map(document.getElementById("aao-route-map"), {{
+          zoom: 13,
+          center: origin,
+          mapTypeId: "hybrid"
+        }});
+        if (eeTileTemplate) {{
+          const eeLayer = new google.maps.ImageMapType({{
+            getTileUrl: function(coord, zoom) {{
+              return eeTileTemplate
+                .replace("{{z}}", zoom)
+                .replace("{{x}}", coord.x)
+                .replace("{{y}}", coord.y);
+            }},
+            tileSize: new google.maps.Size(256, 256),
+            opacity: 0.60,
+            name: "Sentinel-2 NDVI"
+          }});
+          map.overlayMapTypes.insertAt(0, eeLayer);
+        }}
+        const info = new google.maps.InfoWindow();
+        const statusEl = document.getElementById("aao-route-status");
+
+        function drawFarmMarkers() {{
+          const bounds = new google.maps.LatLngBounds();
+          bounds.extend(origin);
+          new google.maps.Marker({{
+            position: origin,
+            map: map,
+            title: "Maddur Kasaba RSK (Start)",
+            label: {{text: "RSK", color: "#102e21", fontSize: "10px", fontWeight: "700"}},
+            icon: {{
+              path: google.maps.SymbolPath.CIRCLE,
+              scale: 13,
+              fillColor: "#d4a738",
+              fillOpacity: 1,
+              strokeColor: "#102e21",
+              strokeWeight: 2
             }}
-            const info = new google.maps.InfoWindow();
-            const statusEl = document.getElementById("aao-route-status");
+          }});
 
-            function drawFarmMarkers() {{
-              const bounds = new google.maps.LatLngBounds();
-              bounds.extend(origin);
-              new google.maps.Marker({{
-                position: origin,
-                map: map,
-                title: "Maddur Kasaba RSK (Start)",
-                label: {{text: "RSK", color: "#102e21", fontSize: "10px", fontWeight: "700"}},
-                icon: {{
-                  path: google.maps.SymbolPath.CIRCLE,
-                  scale: 13,
-                  fillColor: "#d4a738",
-                  fillOpacity: 1,
-                  strokeColor: "#102e21",
-                  strokeWeight: 2
-                }}
-              }});
-
-              const pathCoords = [origin];
-              stops.forEach(s => {{
-                const p = {{lat: s.lat, lng: s.lng}};
-                pathCoords.push(p);
-                bounds.extend(p);
-                const m = new google.maps.Marker({{
-                  position: p,
-                  map: map,
-                  title: s.title,
-                  label: {{text: String(s.order), color: "#ffffff", fontWeight: "700"}},
-                  icon: {{
-                    path: google.maps.SymbolPath.CIRCLE,
-                    scale: 13,
-                    fillColor: s.status === "Completed" ? "#2d6a4f" : "#c62828",
-                    fillOpacity: 0.95,
-                    strokeColor: "#ffffff",
-                    strokeWeight: 2
-                  }}
-                }});
-                m.addListener("click", () => {{
-                  info.setContent(
-                    `<div style="font-family:sans-serif;padding:4px;">
-                       <strong>Stop #${{s.order}} (Priority #${{s.rank}}): ${{s.title}}</strong><br/>
-                       Severity: <b>${{s.severity}}</b> | Priority: <b>${{s.priority_score}}</b><br/>
-                       Farm Coord: ${{s.lat.toFixed(4)}}, ${{s.lng.toFixed(4)}}<br/>
-                       Status: ${{s.status}} | Road Dist: ${{s.road_km}} km
-                     </div>`
-                  );
-                  info.open(map, m);
-                }});
-              }});
-              return {{bounds, pathCoords}};
-            }}
-
-            function drawFallbackRoute(note) {{
-              const {{bounds, pathCoords}} = drawFarmMarkers();
-              new google.maps.Polyline({{
-                path: pathCoords,
-                geodesic: true,
-                strokeColor: "#ffd166",
-                strokeOpacity: 0.9,
-                strokeWeight: 3.5,
-                map: map
-              }});
-              map.fitBounds(bounds, 45);
-              if (note) statusEl.textContent = note;
-            }}
-
-            if (stops.length === 0) return;
-
-            const ds = new google.maps.DirectionsService();
-            const dr = new google.maps.DirectionsRenderer({{
+          const pathCoords = [origin];
+          stops.forEach(s => {{
+            const p = {{lat: s.lat, lng: s.lng}};
+            pathCoords.push(p);
+            bounds.extend(p);
+            const m = new google.maps.Marker({{
+              position: p,
               map: map,
-              suppressMarkers: true,
-              polylineOptions: {{strokeColor: "#ffd166", strokeWeight: 4.5, strokeOpacity: 0.92}}
-            }});
-            const destination = {{lat: stops[stops.length - 1].lat, lng: stops[stops.length - 1].lng}};
-            const waypoints = stops.slice(0, -1).map(s => ({{
-              location: {{lat: s.lat, lng: s.lng}},
-              stopover: true
-            }}));
-
-            ds.route({{
-              origin: origin,
-              destination: destination,
-              waypoints: waypoints,
-              optimizeWaypoints: false,
-              travelMode: google.maps.TravelMode.DRIVING
-            }}, (result, status) => {{
-              if (status === "OK") {{
-                dr.setDirections(result);
-                drawFarmMarkers();
-                const legs = result.routes[0].legs || [];
-                const totalKm = (legs.reduce((acc, l) => acc + l.distance.value, 0) / 1000).toFixed(1);
-                const totalMin = Math.round(legs.reduce((acc, l) => acc + l.duration.value, 0) / 60);
-                statusEl.textContent = `Turn-by-turn priority route ready: ${{stops.length}} assigned farm stop(s) · ${{totalKm}} km · ~${{totalMin}} mins driving`;
-              }} else {{
-                drawFallbackRoute("Showing priority-ordered farm route (open Turn-by-Turn link below for full road navigation).");
+              title: s.title,
+              label: {{text: String(s.order), color: "#ffffff", fontWeight: "700"}},
+              icon: {{
+                path: google.maps.SymbolPath.CIRCLE,
+                scale: 13,
+                fillColor: s.status === "Completed" ? "#2d6a4f" : "#c62828",
+                fillOpacity: 0.95,
+                strokeColor: "#ffffff",
+                strokeWeight: 2
               }}
             }});
+            m.addListener("click", () => {{
+              info.setContent(
+                `<div style="font-family:sans-serif;padding:4px;">
+                   <strong>Stop #${{s.order}} (Priority #${{s.rank}}): ${{s.title}}</strong><br/>
+                   Severity: <b>${{s.severity}}</b> | Priority: <b>${{s.priority_score}}</b><br/>
+                   Farm Coord: ${{s.lat.toFixed(4)}}, ${{s.lng.toFixed(4)}}<br/>
+                   Status: ${{s.status}} | Road Dist: ${{s.road_km}} km
+                 </div>`
+              );
+              info.open(map, m);
+            }});
+          }});
+          return {{bounds, pathCoords}};
+        }}
+
+        function drawFallbackRoute(note) {{
+          const {{bounds, pathCoords}} = drawFarmMarkers();
+          new google.maps.Polyline({{
+            path: pathCoords,
+            geodesic: true,
+            strokeColor: "#ffd166",
+            strokeOpacity: 0.9,
+            strokeWeight: 3.5,
+            map: map
+          }});
+          map.fitBounds(bounds, 45);
+          if (note) statusEl.textContent = note;
+        }}
+
+        if (stops.length === 0) return;
+
+        const ds = new google.maps.DirectionsService();
+        const dr = new google.maps.DirectionsRenderer({{
+          map: map,
+          suppressMarkers: true,
+          polylineOptions: {{strokeColor: "#ffd166", strokeWeight: 4.5, strokeOpacity: 0.92}}
+        }});
+        const destination = {{lat: stops[stops.length - 1].lat, lng: stops[stops.length - 1].lng}};
+        const waypoints = stops.slice(0, -1).map(s => ({{
+          location: {{lat: s.lat, lng: s.lng}},
+          stopover: true
+        }}));
+
+        ds.route({{
+          origin: origin,
+          destination: destination,
+          waypoints: waypoints,
+          optimizeWaypoints: false,
+          travelMode: google.maps.TravelMode.DRIVING
+        }}, (result, status) => {{
+          if (status === "OK") {{
+            dr.setDirections(result);
+            drawFarmMarkers();
+            const legs = result.routes[0].legs || [];
+            const totalKm = (legs.reduce((acc, l) => acc + l.distance.value, 0) / 1000).toFixed(1);
+            const totalMin = Math.round(legs.reduce((acc, l) => acc + l.duration.value, 0) / 60);
+            statusEl.textContent = `Turn-by-turn priority route ready: ${{stops.length}} assigned farm stop(s) · ${{totalKm}} km · ~${{totalMin}} mins driving`;
+          }} else {{
+            drawFallbackRoute("Showing priority-ordered farm route (open Turn-by-Turn link below for full road navigation).");
           }}
-        </script>
-        <script async src="https://maps.googleapis.com/maps/api/js?key={maps_key}&callback=initAaoMap"></script>
-        """
-        st.iframe(html, height=height + 42, alt="AAO Google Maps directions to assigned priority villages")
-        return
-
-    # Plotly fallback restricted strictly to RSK Hub + AO-assigned priority stops
-    fig = go.Figure()
-    lats = [_RSK_HUB_LAT] + [float(r.latitude) for r in assigned_df.itertuples()]
-    lons = [_RSK_HUB_LON] + [float(r.longitude) for r in assigned_df.itertuples()]
-    labels = ["RSK Hub"] + [f"#{i + 1} {r.village_name}" for i, r in enumerate(assigned_df.itertuples())]
-
-    if hasattr(go, "Scattermap"):
-        fig.add_trace(
-            go.Scattermap(
-                lat=lats,
-                lon=lons,
-                mode="lines+markers+text",
-                line={"width": 3, "color": "#1b4332"},
-                marker={"size": 13, "color": ["#d4a738"] + ["#c62828"] * len(assigned_df)},
-                text=labels,
-                textposition="top center",
-            )
-        )
-        fig.update_layout(
-            map={"style": "open-street-map", "center": {"lat": 12.585, "lon": 77.043}, "zoom": 11.2},
-            height=height,
-            margin={"r": 0, "t": 8, "l": 0, "b": 0},
-        )
-    else:
-        fig.add_trace(go.Scatter(x=lons, y=lats, mode="lines+markers+text", text=labels))
-        fig.update_layout(height=height)
-    st.plotly_chart(fig, width="stretch")
+        }});
+      }}
+      if (!{has_key_js}) {{ renderAaoLeafletFallback(); }}
+      else {{ setTimeout(() => {{ if (!__aaoGmapsLoaded) renderAaoLeafletFallback(); }}, 3500); }}
+    </script>
+    {gmaps_script}
+    """
+    st.iframe(html, height=height + 42, alt="AAO satellite route directions to assigned priority villages")
 
 
 # -------------------------------------------------------------
