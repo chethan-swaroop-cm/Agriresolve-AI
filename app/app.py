@@ -376,10 +376,15 @@ def render_village_map(
             title="Village Coordinates & Priority Scores",
         )
     fig.update_layout(height=470, margin={"r": 0, "t": 12, "l": 0, "b": 0})
-    if ee_tile_url and hasattr(px, "scatter_map"):
-        fig.update_layout(
-            map_layers=[{"sourcetype": "raster", "source": [ee_tile_url], "opacity": 0.62, "below": "traces"}]
-        )
+    if hasattr(px, "scatter_map"):
+        map_cfg: dict[str, object] = {
+            "style": "open-street-map",
+            "center": {"lat": 12.585, "lon": 77.043},
+            "zoom": 11.2,
+        }
+        if ee_tile_url:
+            map_cfg["layers"] = [{"sourcetype": "raster", "source": [ee_tile_url], "opacity": 0.62, "below": "traces"}]
+        fig.update_layout(map=map_cfg)
     return fig
 
 
@@ -732,7 +737,10 @@ if selected_view == "Command Dashboard (AO)":
             "Scale: 🔴 0.10 (Stressed/Bare) → 🟡 0.45 → 🟢 0.85 (Dense Healthy Crop)"
         )
     elif ee_overlay_on and ee_layer_err:
-        st.caption(f"Earth Engine tile overlay unavailable offline ({ee_layer_err}). Showing village priority map.")
+        st.caption(
+            f"ℹ️ Earth Engine live tile overlay requires cloud credentials (`[ee_service_account]` in Streamlit Secrets for `{_ACTIVE_EE_PROJECT}`). "
+            "Showing verified cropland priority map and stored Sentinel-2 NDVI dataset."
+        )
 
     with st.expander("Inter-location distance matrix (km)", expanded=False):
         st.caption("Straight-line geodesic distances (km) between each village in the Maddur Kasaba RSK cluster.")
