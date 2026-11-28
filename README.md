@@ -1,11 +1,14 @@
 # AgriResolve AI 🌾
 ### AI-Powered Decision-Support System for Crop Inspection Prioritization
 
-[![Python](https://img.shields.io/badge/Python-3.13-blue.svg)](https://www.python.org/)
-[![Framework](https://img.shields.io/badge/Streamlit-1.55-red.svg)](https://streamlit.io/)
+[![Live App](https://img.shields.io/badge/Live%20App-Streamlit%20Cloud-FF4B4B?logo=streamlit&logoColor=white)](https://agriresolve-ai.streamlit.app/)
+[![Python](https://img.shields.io/badge/Python-3.12-blue.svg)](https://www.python.org/)
+[![Framework](https://img.shields.io/badge/Streamlit-1.67-red.svg)](https://streamlit.io/)
 [![Database](https://img.shields.io/badge/PostgreSQL-18-blue.svg)](https://www.postgresql.org/)
 [![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
+> **Live Deployment:** **[https://agriresolve-ai.streamlit.app/](https://agriresolve-ai.streamlit.app/)**
+>
 > **Core Philosophy**: *"The AI recommends; the Agriculture Officer (AO) decides."*
 
 ---
