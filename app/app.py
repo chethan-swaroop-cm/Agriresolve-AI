@@ -209,7 +209,7 @@ def _render_google_map(
         const map = new google.maps.Map(document.getElementById("rsk-map"), {{
           zoom: 12,
           center: {{lat: 12.585, lng: 77.043}},
-          mapTypeId: "roadmap"
+          mapTypeId: "hybrid"
         }});
         const eeTileTemplate = {ee_tile_json};
         if (eeTileTemplate) {{
@@ -430,9 +430,9 @@ def _render_aao_directions_map(
             const origin = {{lat: {_RSK_HUB_LAT}, lng: {_RSK_HUB_LON}}};
             const stops = {stops_json};
             const map = new google.maps.Map(document.getElementById("aao-route-map"), {{
-              zoom: 12,
+              zoom: 13,
               center: origin,
-              mapTypeId: "roadmap"
+              mapTypeId: "hybrid"
             }});
             const eeTileTemplate = {ee_tile_json};
             if (eeTileTemplate) {{
@@ -452,7 +452,7 @@ def _render_aao_directions_map(
             const info = new google.maps.InfoWindow();
             const statusEl = document.getElementById("aao-route-status");
 
-            function drawFallbackRoute(note) {{
+            function drawFarmMarkers() {{
               const bounds = new google.maps.LatLngBounds();
               bounds.extend(origin);
               new google.maps.Marker({{
@@ -494,18 +494,23 @@ def _render_aao_directions_map(
                     `<div style="font-family:sans-serif;padding:4px;">
                        <strong>Stop #${{s.order}} (Priority #${{s.rank}}): ${{s.title}}</strong><br/>
                        Severity: <b>${{s.severity}}</b> | Priority: <b>${{s.priority_score}}</b><br/>
+                       Farm Coord: ${{s.lat.toFixed(4)}}, ${{s.lng.toFixed(4)}}<br/>
                        Status: ${{s.status}} | Road Dist: ${{s.road_km}} km
                      </div>`
                   );
                   info.open(map, m);
                 }});
               }});
+              return {{bounds, pathCoords}};
+            }}
 
+            function drawFallbackRoute(note) {{
+              const {{bounds, pathCoords}} = drawFarmMarkers();
               new google.maps.Polyline({{
                 path: pathCoords,
                 geodesic: true,
-                strokeColor: "#1b4332",
-                strokeOpacity: 0.85,
+                strokeColor: "#ffd166",
+                strokeOpacity: 0.9,
                 strokeWeight: 3.5,
                 map: map
               }});
@@ -518,8 +523,8 @@ def _render_aao_directions_map(
             const ds = new google.maps.DirectionsService();
             const dr = new google.maps.DirectionsRenderer({{
               map: map,
-              suppressMarkers: false,
-              polylineOptions: {{strokeColor: "#1b4332", strokeWeight: 4}}
+              suppressMarkers: true,
+              polylineOptions: {{strokeColor: "#ffd166", strokeWeight: 4.5, strokeOpacity: 0.92}}
             }});
             const destination = {{lat: stops[stops.length - 1].lat, lng: stops[stops.length - 1].lng}};
             const waypoints = stops.slice(0, -1).map(s => ({{
@@ -536,12 +541,13 @@ def _render_aao_directions_map(
             }}, (result, status) => {{
               if (status === "OK") {{
                 dr.setDirections(result);
+                drawFarmMarkers();
                 const legs = result.routes[0].legs || [];
                 const totalKm = (legs.reduce((acc, l) => acc + l.distance.value, 0) / 1000).toFixed(1);
                 const totalMin = Math.round(legs.reduce((acc, l) => acc + l.duration.value, 0) / 60);
-                statusEl.textContent = `Turn-by-turn priority route ready: ${{stops.length}} assigned stop(s) · ${{totalKm}} km · ~${{totalMin}} mins driving`;
+                statusEl.textContent = `Turn-by-turn priority route ready: ${{stops.length}} assigned farm stop(s) · ${{totalKm}} km · ~${{totalMin}} mins driving`;
               }} else {{
-                drawFallbackRoute("Showing priority-ordered route line (open Turn-by-Turn link below for full road navigation).");
+                drawFallbackRoute("Showing priority-ordered farm route (open Turn-by-Turn link below for full road navigation).");
               }}
             }});
           }}
@@ -1002,9 +1008,15 @@ elif selected_view == "Field Workspace (AAO / AA)":
             on="village_name",
             how="left",
         )
-        enriched_dispatches["priority_rank"] = enriched_dispatches["priority_rank"].fillna(enriched_dispatches["rank_order"])
-        enriched_dispatches["priority_score"] = enriched_dispatches["priority_score"].fillna(enriched_dispatches["combined_priority_score"])
-        enriched_dispatches["severity_score"] = enriched_dispatches["severity_score"].fillna(enriched_dispatches["reported_severity_score"])
+        enriched_dispatches["priority_rank"] = pd.to_numeric(
+            enriched_dispatches["priority_rank"].fillna(enriched_dispatches["rank_order"]), errors="coerce"
+        )
+        enriched_dispatches["priority_score"] = pd.to_numeric(
+            enriched_dispatches["priority_score"].fillna(enriched_dispatches["combined_priority_score"]), errors="coerce"
+        )
+        enriched_dispatches["severity_score"] = pd.to_numeric(
+            enriched_dispatches["severity_score"].fillna(enriched_dispatches["reported_severity_score"]), errors="coerce"
+        )
         enriched_dispatches = enriched_dispatches.sort_values(
             ["priority_rank", "severity_score"], ascending=[True, False]
         ).reset_index(drop=True)

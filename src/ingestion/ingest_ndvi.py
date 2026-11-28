@@ -26,13 +26,13 @@ DEFAULT_EE_PROJECT_ID = "gmp-demo-project-960615751"
 _PLACEHOLDER_PROJECT_IDS = {"", "your_gee_project_id_here", "your-gee-project-id"}
 
 _DEFAULT_VILLAGES: list[tuple[str, str, float, float]] = [
-    ("V_MDR_001", "Maddur (Kasaba)", 12.5920, 77.0290),
-    ("V_MDR_002", "Shivapura", 12.6038, 77.0524),
-    ("V_MDR_003", "Kadalur", 12.6345, 77.0752),
-    ("V_MDR_004", "Alur", 12.5741, 77.0684),
-    ("V_MDR_005", "Hemmanahalli", 12.6292, 77.0565),
-    ("V_MDR_006", "Chikkarasinakere", 12.5104, 77.0402),
-    ("V_MDR_007", "Besagarahalli", 12.6389, 76.9933),
+    ("V_MDR_001", "Maddur (Kasaba)", 12.5862, 77.0244),
+    ("V_MDR_002", "Shivapura", 12.6126, 77.0505),
+    ("V_MDR_003", "Kadalur", 12.6272, 77.0751),
+    ("V_MDR_004", "Alur", 12.5684, 77.0605),
+    ("V_MDR_005", "Hemmanahalli", 12.6250, 77.0600),
+    ("V_MDR_006", "Chikkarasinakere", 12.5092, 77.0309),
+    ("V_MDR_007", "Besagarahalli", 12.6350, 76.9869),
 ]
 
 _NDVI_PALETTE = ["a50026", "f46d43", "fee08b", "a6d96a", "1a9850", "006837"]
