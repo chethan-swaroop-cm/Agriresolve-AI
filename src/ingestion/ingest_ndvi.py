@@ -63,6 +63,9 @@ def initialize_earth_engine(project_id: str | None = None) -> str:
 
     import ee
 
+    sa_json = (
+        os.getenv("EE_SERVICE_ACCOUNT_JSON") or os.getenv("GEE_SERVICE_ACCOUNT_JSON") or ""
+    ).strip()
     sa_email = (
         os.getenv("EE_SERVICE_ACCOUNT_EMAIL") or os.getenv("GEE_SERVICE_ACCOUNT") or ""
     ).strip()
@@ -70,7 +73,13 @@ def initialize_earth_engine(project_id: str | None = None) -> str:
         os.getenv("EE_PRIVATE_KEY_PATH") or os.getenv("GEE_PRIVATE_KEY_PATH") or ""
     ).strip()
 
-    if sa_email and key_path and Path(key_path).is_file():
+    if sa_json:
+        import json
+
+        sa_info = json.loads(sa_json)
+        credentials = ee.ServiceAccountCredentials(sa_info["client_email"], key_data=sa_json)
+        ee.Initialize(credentials=credentials, project=resolved_project)
+    elif sa_email and key_path and Path(key_path).is_file():
         credentials = ee.ServiceAccountCredentials(sa_email, key_path)
         ee.Initialize(credentials=credentials, project=resolved_project)
     else:

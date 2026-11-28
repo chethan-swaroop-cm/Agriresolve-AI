@@ -33,6 +33,16 @@ sys.path[:] = [str(PROJECT_ROOT)] + [
 
 load_dotenv(PROJECT_ROOT / ".env", override=False)
 
+# Bridge Streamlit Cloud secrets (st.secrets) into environment variables when deployed
+try:
+    for _sec_key, _sec_val in st.secrets.items():
+        if isinstance(_sec_val, (str, int, float, bool)):
+            os.environ.setdefault(str(_sec_key), str(_sec_val))
+        elif str(_sec_key) == "ee_service_account" and hasattr(_sec_val, "to_dict"):
+            os.environ.setdefault("EE_SERVICE_ACCOUNT_JSON", json.dumps(_sec_val.to_dict()))
+except Exception:
+    pass
+
 from app.auth import _extract_short_role, get_current_user, render_login_page, sign_out  # noqa: E402
 from app.theme import inject_rsk_theme, render_gov_footer, render_gov_masthead, render_hero_banner  # noqa: E402
 from app.voice_ui import render_farmer_voice_chatbot  # noqa: E402

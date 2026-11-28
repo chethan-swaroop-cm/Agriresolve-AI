@@ -13,7 +13,7 @@ from typing import Any
 
 import pandas as pd
 from dotenv import load_dotenv
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.engine import Engine
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -189,12 +189,19 @@ def _load_excel_tables() -> dict[str, pd.DataFrame]:
     }
 
 
+def _resolve_engine(engine: Engine | None = None, ensure_seeded: bool = False) -> tuple[Engine, str]:
+    dialect = "custom"
+    if engine is None:
+        engine, dialect = get_database_engine()
+    if ensure_seeded and not inspect(engine).has_table("villages"):
+        load_all_data(engine=engine)
+    return engine, dialect
+
+
 def fetch_dashboard_tables(engine: Engine | None = None) -> tuple[dict[str, pd.DataFrame], str]:
     """Load dashboard tables from PostgreSQL (or SQLite), falling back to Excel if unavailable."""
     try:
-        dialect = "custom"
-        if engine is None:
-            engine, dialect = get_database_engine()
+        engine, dialect = _resolve_engine(engine, ensure_seeded=True)
         data = {
             app_key: pd.read_sql_table(db_table, engine)
             for app_key, db_table in _APP_KEY_TO_DB_TABLE.items()
@@ -214,9 +221,7 @@ def fetch_dashboard_tables(engine: Engine | None = None) -> tuple[dict[str, pd.D
 def save_farmer_complaint(record: dict[str, Any], engine: Engine | None = None) -> tuple[bool, str]:
     """Persist a newly registered farmer complaint to the configured database."""
     try:
-        dialect = "custom"
-        if engine is None:
-            engine, dialect = get_database_engine()
+        engine, dialect = _resolve_engine(engine, ensure_seeded=True)
         pd.DataFrame([record]).to_sql("farmer_complaints", engine, if_exists="append", index=False)
         return True, dialect
     except Exception:
@@ -231,9 +236,7 @@ def escalate_complaint_to_ao(
 ) -> tuple[bool, str]:
     """Mark an existing farmer complaint as Sent to AO with optional AAO field note."""
     try:
-        dialect = "custom"
-        if engine is None:
-            engine, dialect = get_database_engine()
+        engine, dialect = _resolve_engine(engine, ensure_seeded=True)
         note_suffix = f" [AAO {escalated_by}: {aao_note.strip()}]" if aao_note.strip() else f" [Escalated by AAO {escalated_by}]"
         with engine.begin() as conn:
             conn.execute(
@@ -253,9 +256,7 @@ def escalate_complaint_to_ao(
 def save_inspection_dispatch(record: dict[str, Any], engine: Engine | None = None) -> tuple[bool, str]:
     """Persist a newly assigned field inspection dispatch to the configured database."""
     try:
-        dialect = "custom"
-        if engine is None:
-            engine, dialect = get_database_engine()
+        engine, dialect = _resolve_engine(engine)
         _ensure_dispatches_table(engine)
         normalized = {col: record.get(col) for col in _DISPATCH_COLUMNS}
         if not normalized.get("status"):
@@ -271,9 +272,7 @@ def save_inspection_dispatches_batch(records: list[dict[str, Any]], engine: Engi
     if not records:
         return True, "noop"
     try:
-        dialect = "custom"
-        if engine is None:
-            engine, dialect = get_database_engine()
+        engine, dialect = _resolve_engine(engine)
         _ensure_dispatches_table(engine)
         rows = []
         for rec in records:
@@ -294,9 +293,7 @@ def update_dispatch_status(
 ) -> tuple[bool, str]:
     """Update the inspection status of an AO-assigned dispatch."""
     try:
-        dialect = "custom"
-        if engine is None:
-            engine, dialect = get_database_engine()
+        engine, dialect = _resolve_engine(engine)
         _ensure_dispatches_table(engine)
         with engine.begin() as conn:
             conn.execute(
